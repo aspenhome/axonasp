@@ -316,3 +316,32 @@ func TestCleanupReleasesRuntimeResources(t *testing.T) {
 		t.Fatalf("second cleanup: %v", err)
 	}
 }
+
+// unwrapOnlyWriter hides http.Hijacker behind Unwrap, as Caddy 2.11.6+ does.
+type unwrapOnlyWriter struct{ http.ResponseWriter }
+
+func (w unwrapOnlyWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+func TestAxonLiveWebSocketUpgradeThroughWrappedWriter(t *testing.T) {
+	a := &AxonASP{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		a.handleAxonLiveWebSocket(unwrapOnlyWriter{w}, r)
+	}))
+	defer srv.Close()
+
+	req, err := http.NewRequest(http.MethodGet, srv.URL+"/g3al/", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Connection", "Upgrade")
+	req.Header.Set("Upgrade", "websocket")
+	req.Header.Set("Sec-WebSocket-Key", "dGhlIHNhbXBsZSBub25jZQ==")
+	resp, err := srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusSwitchingProtocols {
+		t.Fatalf("expected 101, got %d", resp.StatusCode)
+	}
+}
