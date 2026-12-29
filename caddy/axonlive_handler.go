@@ -208,13 +208,8 @@ func (a *AxonASP) handleAxonLiveWebSocket(w http.ResponseWriter, r *http.Request
 
 	acceptKey := computeWebSocketAccept(clientKey)
 
-	hijacker, ok := w.(http.Hijacker)
-	if !ok {
-		http.Error(w, "Internal Server Error: WebSocket not supported by this transport", http.StatusInternalServerError)
-		return
-	}
-
-	conn, buf, err := hijacker.Hijack()
+	// Caddy wraps the writer; ResponseController unwraps to the hijackable one.
+	conn, buf, err := http.NewResponseController(w).Hijack()
 	if err != nil {
 		http.Error(w, "Internal Server Error: connection hijack failed", http.StatusInternalServerError)
 		return
